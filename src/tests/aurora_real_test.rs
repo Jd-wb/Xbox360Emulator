@@ -136,6 +136,11 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
                         cpu.set_entry_point(cpu.get_lr())?;
                         info!("🔄 Returning to caller at 0x{:08X}", cpu.get_lr());
                         continue;
+                    } else {
+                        // No LR set, just continue to next instruction
+                        info!("🔄 No return address, continuing execution");
+                        cpu.set_entry_point(cpu.get_pc() + 4)?;
+                        continue;
                     }
                 }
                 
@@ -227,6 +232,12 @@ fn setup_aurora_memory_layout(memory: &mut MemoryManager) -> Result<(), Emulator
     let kernel_stub = vec![0u8; 4096]; // Minimal kernel stub
     memory.map_region(0x80000000, kernel_stub.len() as u32, MemoryFlags::RWX)?;
     memory.write_bytes(0x80000000, &kernel_stub)?;
+    
+    // Import stub region (0x00000000 - 0x01FFFFFF) - Aurora import stubs
+    // This is where Aurora expects to find system function stubs
+    let import_stub_region = vec![0u8; 32 * 1024 * 1024]; // 32MB for import stubs
+    memory.map_region(0x00000000, import_stub_region.len() as u32, MemoryFlags::RWX)?;
+    memory.write_bytes(0x00000000, &import_stub_region)?;
     
     // Stack region (0x8FF00000 - 0x8FFFFFFF) - Aurora stack operations
     let stack_region = vec![0u8; 1024 * 1024]; // 1MB stack

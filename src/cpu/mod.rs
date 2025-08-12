@@ -433,6 +433,31 @@ impl PowerPCCpu {
                 self.pc = self.pc.wrapping_add(4);
                 debug!("PC=0x{:08X}: cmpli cr{}, r{}, 0x{:04X} -> CR=0x{:08X}", self.pc.wrapping_sub(4), crfd, ra, uimm, self.cr);
             },
+
+            // 0x02: tdi (Trap Doubleword Immediate) - PowerPC instruction
+            0x02 => {
+                let to = ((instruction >> 21) & 0x1F) as u32;
+                let ra = ((instruction >> 16) & 0x1F) as usize;
+                let simm = (instruction & 0xFFFF) as i16 as i32;
+                let a = if ra == 0 { 0 } else { self.gpr[ra] } as i32;
+                
+                // Check trap conditions (TO[0-4] bits)
+                let mut should_trap = false;
+                if (to & 0x10) != 0 && a < simm { should_trap = true; }  // LT
+                if (to & 0x08) != 0 && a > simm { should_trap = true; }  // GT
+                if (to & 0x04) != 0 && a == simm { should_trap = true; } // EQ
+                if (to & 0x02) != 0 && a <= simm { should_trap = true; } // LE
+                if (to & 0x01) != 0 && a >= simm { should_trap = true; } // GE
+                
+                if should_trap {
+                    warn!("PC=0x{:08X}: tdi trap triggered: r{}={} vs {} (TO=0x{:02X})", 
+                          self.pc, ra, a, simm, to);
+                    // For now, just continue execution (could implement proper trap handling)
+                }
+                
+                self.pc = self.pc.wrapping_add(4);
+                debug!("PC=0x{:08X}: tdi r{}, {}, TO=0x{:02X}", self.pc.wrapping_sub(4), ra, simm, to);
+            },
             
             // 0x12: b (branch)
             0x12 => {
@@ -1164,6 +1189,8 @@ impl PowerPCCpu {
                             8 => { self.gpr[rd] = self.lr; },
                             9 => { self.gpr[rd] = self.ctr; },
                             1 => { self.gpr[rd] = self.xer; }, // XER
+                            327 => { self.gpr[rd] = 0; }, // Xbox 360 specific SPR (likely performance counter)
+                            329 => { self.gpr[rd] = 0; }, // Xbox 360 specific SPR (likely performance counter)
                             _ => {
                                 warn!("mfspr RD, SPR unsupported SPR={} at PC=0x{:08X}", spr, self.pc);
                                 self.gpr[rd] = 0;
@@ -1180,6 +1207,8 @@ impl PowerPCCpu {
                             8 => { self.lr = self.gpr[rs]; },
                             9 => { self.ctr = self.gpr[rs]; },
                             1 => { self.xer = self.gpr[rs]; }, // XER
+                            327 => { /* Xbox 360 specific SPR (likely performance counter) - ignore writes */ },
+                            329 => { /* Xbox 360 specific SPR (likely performance counter) - ignore writes */ },
                             _ => {
                                 warn!("mtspr SPR, RS unsupported SPR={} at PC=0x{:08X}", spr, self.pc);
                             }
