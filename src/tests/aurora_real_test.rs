@@ -89,15 +89,23 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
     println!("📝 All instructions and syscalls will be logged...\n");
     
     // Execute Aurora with extensive logging
-    let max_instructions = 1000; // Safety limit
+    let max_instructions = 10000; // Increased for better debugging
     let mut instruction_count = 0;
     let mut syscall_count = 0;
+    let mut memory_access_count = 0;
+    let mut kernel_call_count = 0;
+    
+    // Enhanced logging setup
+    println!("🔍 === DEBUGGING MODE ENABLED ===");
+    println!("📊 Will log: CPU state, memory access, kernel calls, errors");
+    println!("📝 Max instructions: {}", max_instructions);
+    println!("🚨 All errors and warnings will be displayed\n");
     
     for step in 0..max_instructions {
-        // Log current CPU state every 10 instructions
-        if step % 10 == 0 {
-            println!("--- Step {} ---", step + 1);
-            println!("PC: 0x{:08X}, LR: 0x{:08X}, R1(SP): 0x{:08X}", 
+        // Enhanced logging every 5 instructions for better debugging
+        if step % 5 == 0 {
+            println!("🔄 === STEP {} ===", step + 1);
+            println!("📍 PC: 0x{:08X}, LR: 0x{:08X}, SP: 0x{:08X}", 
                      cpu.get_pc(), cpu.get_lr(), cpu.get_gpr(1));
             println!("R3: 0x{:08X}, R4: 0x{:08X}, R5: 0x{:08X}", 
                      cpu.get_gpr(3), cpu.get_gpr(4), cpu.get_gpr(5));
@@ -153,6 +161,16 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
             }
         }
         
+        // Enhanced kernel call tracking
+        if let Err(e) = track_kernel_calls(&cpu, &memory, step) {
+            warn!("⚠️  Kernel call tracking failed: {}", e);
+        }
+        
+        // Resource request tracking
+        if let Err(e) = track_resource_requests(&cpu, &memory, step) {
+            warn!("⚠️  Resource tracking failed: {}", e);
+        }
+        
         // Execute instruction with detailed logging
         match cpu.execute_instruction_public(&mut memory, &mut kernel_registry) {
             Ok(should_continue) => {
@@ -172,25 +190,86 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
                 if step > 50 && cpu.get_pc() == entry_point {
                     warn!("⚠️  Possible infinite loop detected - PC back at entry point");
                 }
+                
+                // Enhanced progress tracking
+                if step % 100 == 0 {
+                    println!("📊 Progress: {}/{} instructions ({:.1}%)", 
+                            instruction_count, max_instructions, 
+                            (instruction_count as f64 / max_instructions as f64) * 100.0);
+                    println!("   📞 System calls: {}, 🎯 Kernel calls: {}", syscall_count, kernel_call_count);
+                }
             },
             Err(e) => {
-                error!("❌ Aurora execution failed at step {}: {}", step + 1, e);
-                println!("💥 CRASH ANALYSIS:");
-                println!("   PC: 0x{:08X}", cpu.get_pc());
-                println!("   LR: 0x{:08X}", cpu.get_lr());
-                println!("   SP: 0x{:08X}", cpu.get_gpr(1));
-                println!("   Last instruction count: {}", instruction_count);
-                println!("   System calls made: {}", syscall_count);
+                // Comprehensive error analysis
+                error!("❌ AURORA EXECUTION FAILED at step {}: {}", step + 1, e);
+                println!("\n🚨 === CRITICAL EXECUTION ERROR ===");
+                println!("📍 Step: {}", step + 1);
+                println!("📍 PC: 0x{:08X}", cpu.get_pc());
+                println!("📍 LR: 0x{:08X}", cpu.get_lr());
+                println!("📍 SP: 0x{:08X}", cpu.get_gpr(1));
+                println!("🔍 Error: {}", e);
+                
+                // Enhanced CPU state logging
+                println!("\n🔍 === CPU STATE AT ERROR ===");
+                println!("R0: 0x{:08X}, R1: 0x{:08X}, R2: 0x{:08X}, R3: 0x{:08X}", 
+                        cpu.get_gpr(0), cpu.get_gpr(1), cpu.get_gpr(2), cpu.get_gpr(3));
+                println!("R4: 0x{:08X}, R5: 0x{:08X}, R6: 0x{:08X}, R7: 0x{:08X}", 
+                        cpu.get_gpr(4), cpu.get_gpr(5), cpu.get_gpr(6), cpu.get_gpr(7));
+                println!("R8: 0x{:08X}, R9: 0x{:08X}, R10: 0x{:08X}, R11: 0x{:08X}", 
+                        cpu.get_gpr(8), cpu.get_gpr(9), cpu.get_gpr(10), cpu.get_gpr(11));
+                
+                // Check if this is a kernel function call
+                let pc = cpu.get_pc();
+                if pc >= 0x01900000 && pc <= 0x02000000 {
+                    println!("\n🎯 KERNEL FUNCTION CALL ANALYSIS:");
+                    println!("   This appears to be a kernel function call at 0x{:08X}", pc);
+                    println!("   💡 Aurora is trying to call a system function that may not be implemented");
+                    println!("   🔧 Need to implement this kernel function in src/kernel/mod.rs");
+                    
+                    // Suggest specific functions based on address
+                    match pc {
+                        0x0193CD34..=0x0193CD40 => println!("   📋 Suggested: Implement memory management functions (ExAllocatePool, RtlZeroMemory)"),
+                        0x0193CD44..=0x0193CD50 => println!("   📋 Suggested: Implement content management functions (XamContentCreateEnumerator)"),
+                        0x0193CD54..=0x0193CD60 => println!("   📋 Suggested: Implement display functions (XamShowMessageBoxUI)"),
+                        0x0193CD64..=0x0193CD70 => println!("   📋 Suggested: Implement file system functions (XamFileOpen)"),
+                        _ => println!("   📋 Suggested: Check RexDex documentation for function at 0x{:08X}", pc),
+                    }
+                }
+                
+                // Memory access analysis
+                println!("\n💾 === MEMORY ACCESS ANALYSIS ===");
+                println!("Memory accesses: {}", memory_access_count);
+                println!("Kernel calls: {}", kernel_call_count);
+                println!("System calls: {}", syscall_count);
                 
                 // Try to read the failing instruction for analysis
                 match memory.read32(cpu.get_pc()) {
                     Ok(instruction) => {
-                        println!("   Failing instruction: 0x{:08X}", instruction);
+                        println!("\n🔍 === INSTRUCTION ANALYSIS ===");
+                        println!("Failing instruction: 0x{:08X}", instruction);
                         let opcode = (instruction >> 26) & 0x3F;
-                        println!("   Opcode: 0x{:02X}", opcode);
+                        println!("Opcode: 0x{:02X}", opcode);
+                        
+                        // Decode common PowerPC instructions
+                        match opcode {
+                            0x20 => println!("Instruction: lwz (Load Word and Zero)"),
+                            0x24 => println!("Instruction: stw (Store Word)"),
+                            0x14 => println!("Instruction: addi (Add Immediate)"),
+                            0x15 => println!("Instruction: addis (Add Immediate Shifted)"),
+                            0x1F => {
+                                let extended_opcode = (instruction >> 1) & 0x3FF;
+                                match extended_opcode {
+                                    0x339 => println!("Instruction: mfspr (Move From Special Purpose Register)"),
+                                    0x467 => println!("Instruction: mtspr (Move To Special Purpose Register)"),
+                                    _ => println!("Extended opcode: 0x{:03X}", extended_opcode),
+                                }
+                            },
+                            _ => println!("Unknown opcode: 0x{:02X}", opcode),
+                        }
                     },
                     Err(_) => {
-                        println!("   Cannot read instruction at PC (memory access failure)");
+                        println!("\n🚨 Cannot read instruction at PC (memory access failure)");
+                        println!("   This suggests a memory mapping issue");
                     }
                 }
                 
@@ -208,7 +287,29 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
     println!("\n📊 === AURORA EXECUTION SUMMARY ===");
     println!("📝 Instructions executed: {}", instruction_count);
     println!("📞 System calls made: {}", syscall_count);
+    println!("🎯 Kernel calls tracked: {}", kernel_call_count);
+    println!("💾 Memory accesses: {}", memory_access_count);
     println!("📊 {}", memory.get_stats());
+    
+    // Enhanced debugging summary
+    println!("\n🔍 === DEBUGGING INSIGHTS ===");
+    if instruction_count < 100 {
+        println!("⚠️  Aurora stopped very early - likely missing critical kernel functions");
+        println!("💡 Focus on implementing basic memory and initialization functions");
+    } else if instruction_count < 1000 {
+        println!("🔄 Aurora made some progress but needs more kernel functions");
+        println!("💡 Implement content management and display functions next");
+    } else {
+        println!("✅ Aurora executed well - focus on specific missing functions");
+    }
+    
+    // Suggest next debugging steps
+    println!("\n🎯 === NEXT DEBUGGING STEPS ===");
+    println!("1. 🔍 Check the detailed error logs above for specific failures");
+    println!("2. 🔧 Implement missing kernel functions based on call addresses");
+    println!("3. 💾 Verify memory mapping for all required regions");
+    println!("4. 📚 Consult RexDex documentation for Xbox 360 function details");
+    println!("5. 🧪 Test individual kernel functions in isolation");
     println!("📊 {}", kernel_registry.get_stats());
     
     if instruction_count > 100 {
@@ -268,17 +369,170 @@ fn install_aurora_import_stubs(memory: &mut MemoryManager, kernel_registry: &mut
         let target_address = 0x80000000 + (i * 4); // Simple mapping to kernel space
         
         // PowerPC 'b' instruction: 0x48000000 | (offset >> 2)
-        let offset = (target_address as i32 - addr as i32) >> 2;
-        let branch_instruction = 0x48000000 | (offset as u32 & 0x03FFFFFF);
+        // Handle the case where addr > target_address by using absolute addressing
+        let branch_instruction = if addr > target_address {
+            // Use absolute branch (ba) instruction: 0x48000002 | (target_address >> 2)
+            let offset = (target_address >> 2) & 0x03FFFFFF;
+            0x48000002 | offset
+        } else {
+            // Use relative branch (b) instruction: 0x48000000 | (offset >> 2)
+            let offset = ((target_address - addr) >> 2) & 0x03FFFFFF;
+            0x48000000 | offset
+        };
         
         // Write the branch instruction to memory
-        memory.write32(addr, branch_instruction)?;
+        memory.write32(addr as u32, branch_instruction as u32)?;
         
         debug!("Installed import stub at 0x{:08X}: branch to 0x{:08X} (0x{:08X})", 
                addr, target_address, branch_instruction);
     }
     
     info!("✅ Installed {} Aurora import stubs", import_addresses.len());
+    Ok(())
+}
+
+/// Enhanced kernel function call tracker for debugging Aurora
+fn track_kernel_calls(cpu: &PowerPCCpu, memory: &MemoryManager, step: usize) -> Result<(), EmulatorError> {
+    let pc = cpu.get_pc();
+    
+    // Track kernel function calls
+    if pc >= 0x01900000 && pc < 0x02000000 {
+        println!("🎯 KERNEL CALL at step {}: 0x{:08X}", step + 1, pc);
+        
+        // Log function parameters
+        println!("   📥 Parameters:");
+        println!("     R3: 0x{:08X} (first param)", cpu.get_gpr(3));
+        println!("     R4: 0x{:08X} (second param)", cpu.get_gpr(4));
+        println!("     R5: 0x{:08X} (third param)", cpu.get_gpr(5));
+        println!("     R6: 0x{:08X} (fourth param)", cpu.get_gpr(6));
+        
+        // Try to identify what type of call this might be
+        let r3 = cpu.get_gpr(3);
+        let r4 = cpu.get_gpr(4);
+        
+        // Common Aurora patterns
+        if r3 == 0 {
+            println!("   💡 Likely: Memory allocation or initialization call");
+        } else if r3 >= 0x80000000 && r3 < 0xE0000000 {
+            println!("   💡 Likely: Memory operation on address 0x{:08X}", r3);
+        } else if r3 < 0x1000 {
+            println!("   💡 Likely: System call with small parameter");
+        }
+        
+        // Check if this looks like a texture or resource request
+        if r4 > 0 && r4 < 0x1000000 {
+            println!("   🎨 Possible: Resource request (size: {})", r4);
+        }
+        
+        // Check for common Aurora function patterns
+        match pc {
+            0x0193CD34..=0x0193CD40 => println!("   🔧 Likely: Memory management function"),
+            0x0193CD44..=0x0193CD50 => println!("   🎮 Likely: Game/Content function"),
+            0x0193CD54..=0x0193CD60 => println!("   🖥️  Likely: Display/Graphics function"),
+            0x0193CD64..=0x0193CD70 => println!("   📁 Likely: File system function"),
+            _ => println!("   ❓ Unknown function type"),
+        }
+    }
+    
+    // Track memory access patterns
+    if pc >= 0x80000000 && pc < 0xE0000000 {
+        // This is in Xbox 360 memory range
+        match memory.read32(pc) {
+            Ok(instruction) => {
+                let opcode = (instruction >> 26) & 0x3F;
+                if opcode == 0x20 || opcode == 0x24 { // lwz or stw
+                    println!("   💾 Memory access at 0x{:08X}: opcode 0x{:02X}", pc, opcode);
+                }
+            },
+            Err(_) => {
+                // Memory access failed - this is important for debugging
+                println!("   🚨 MEMORY ACCESS FAILED at 0x{:08X}", pc);
+            }
+        }
+    }
+    
+    Ok(())
+}
+
+/// Track texture and resource requests from Aurora
+fn track_resource_requests(cpu: &PowerPCCpu, memory: &MemoryManager, step: usize) -> Result<(), EmulatorError> {
+    let pc = cpu.get_pc();
+    
+    // Look for common resource request patterns
+    let r3 = cpu.get_gpr(3);
+    let r4 = cpu.get_gpr(4);
+    let r5 = cpu.get_gpr(5);
+    
+    // Check for texture loading patterns
+    if r4 > 0 && r4 < 0x1000000 && r4 % 4 == 0 {
+        // Size parameter that's a multiple of 4 (common for textures)
+        println!("🎨 RESOURCE REQUEST at step {}: size={} bytes", step + 1, r4);
+        
+        if r4 >= 0x1000 && r4 <= 0x100000 {
+            println!("   💡 Likely: Small texture or icon ({} bytes)", r4);
+        } else if r4 > 0x100000 && r4 <= 0x1000000 {
+            println!("   💡 Likely: Large texture or background ({} bytes)", r4);
+        }
+        
+        // Check if this looks like a file path or resource ID
+        if r3 >= 0x80000000 && r3 < 0xE0000000 {
+            // Try to read a potential string from memory
+            match memory.read_memory(r3, 64) {
+                Ok(bytes) => {
+                    if let Ok(s) = std::str::from_utf8(&bytes) {
+                        let clean_str = s.trim_matches('\0');
+                        if !clean_str.is_empty() && clean_str.len() > 3 {
+                            println!("   📁 Resource path: {}", clean_str);
+                        }
+                    }
+                },
+                Err(_) => {}
+            }
+        }
+    }
+    
+    // Check for display-related calls
+    if pc >= 0x0193CD54 && pc <= 0x0193CD60 {
+        println!("🖥️  DISPLAY CALL at step {}: 0x{:08X}", step + 1, pc);
+        println!("   📐 Display params: R3=0x{:08X}, R4=0x{:08X}, R5=0x{:08X}", r3, r4, r5);
+        
+        // Common display dimensions
+        if r4 == 1280 && r5 == 720 {
+            println!("   💡 Likely: HD resolution request (1280x720)");
+        } else if r4 == 1920 && r5 == 1080 {
+            println!("   💡 Likely: Full HD resolution request (1920x1080)");
+        }
+    }
+    
+    // Check for file system calls
+    if pc >= 0x0193CD64 && pc <= 0x0193CD70 {
+        println!("📁 FILE SYSTEM CALL at step {}: 0x{:08X}", step + 1, pc);
+        
+        if r3 >= 0x80000000 && r3 < 0xE0000000 {
+            // Try to read file path
+            match memory.read_memory(r3, 64) {
+                Ok(bytes) => {
+                    if let Ok(s) = std::str::from_utf8(&bytes) {
+                        let clean_str = s.trim_matches('\0');
+                        if !clean_str.is_empty() && clean_str.len() > 3 {
+                            println!("   📁 File path: {}", clean_str);
+                            
+                            // Check for common Aurora file types
+                            if clean_str.contains(".png") || clean_str.contains(".jpg") {
+                                println!("   🖼️  Image file request");
+                            } else if clean_str.contains(".xex") {
+                                println!("   🎮 Executable file request");
+                            } else if clean_str.contains(".iso") {
+                                println!("   💿 Game ISO request");
+                            }
+                        }
+                    }
+                },
+                Err(_) => {}
+            }
+        }
+    }
+    
     Ok(())
 }
 
