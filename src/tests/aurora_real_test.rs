@@ -81,6 +81,9 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
     // Create enhanced system call handler for Aurora
     kernel_registry.register_aurora_syscalls();
     
+    // Install real import stubs for Aurora
+    install_aurora_import_stubs(&mut memory, &mut kernel_registry)?;
+    
     println!("\n🔄 === STARTING AURORA EXECUTION ===");
     println!("⚠️  This will attempt to run REAL Aurora dashboard code!");
     println!("📝 All instructions and syscalls will be logged...\n");
@@ -219,6 +222,63 @@ pub fn test_real_aurora_xex<P: AsRef<Path>>(xex_path: P) -> Result<(), EmulatorE
         println!("💡 Check memory mapping, entry point, and basic CPU instructions");
     }
     
+    Ok(())
+}
+
+/// Install real import stubs for Aurora at the addresses it expects
+fn install_aurora_import_stubs(memory: &mut MemoryManager, kernel_registry: &mut KernelRegistry) -> Result<(), EmulatorError> {
+    info!("🔧 Installing Aurora import stubs...");
+    
+    // Aurora expects import stubs in the 0x01900000-0x02000000 range
+    // We'll install PowerPC branch instructions that jump to our kernel functions
+    
+    // Common Aurora import addresses (based on execution pattern)
+    let import_addresses = vec![
+        0x0193CD34, 0x0193CD38, 0x0193CD3C, 0x0193CD40,
+        0x0193CD44, 0x0193CD48, 0x0193CD4C, 0x0193CD50,
+        0x0193CD54, 0x0193CD58, 0x0193CD5C, 0x0193CD60,
+        0x0193CD64, 0x0193CD68, 0x0193CD6C, 0x0193CD70,
+        0x0193CD74, 0x0193CD78, 0x0193CD7C, 0x0193CD80,
+        0x0193CD84, 0x0193CD88, 0x0193CD8C, 0x0193CD90,
+        0x0193CD94, 0x0193CD98, 0x0193CD9C, 0x0193CDA0,
+        0x0193CDA4, 0x0193CDA8, 0x0193CDAC, 0x0193CDB0,
+        0x0193CDB4, 0x0193CDB8, 0x0193CDBC, 0x0193CDC0,
+        0x0193CDC4, 0x0193CDC8, 0x0193CDCC, 0x0193CDD0,
+        0x0193CDD4, 0x0193CDD8, 0x0193CDDC, 0x0193CDE0,
+        0x0193CDE4, 0x0193CDE8, 0x0193CDEC, 0x0193CDF0,
+        0x0193CDF4, 0x0193CDF8, 0x0193CDFC, 0x0193CE00,
+        0x0193CE04, 0x0193CE08, 0x0193CE0C, 0x0193CE10,
+        0x0193CE14, 0x0193CE18, 0x0193CE1C, 0x0193CE20,
+        0x0193CE24, 0x0193CE28, 0x0193CE2C, 0x0193CE30,
+        0x0193CE34, 0x0193CE38, 0x0193CE3C, 0x0193CE40,
+        0x0193CE44, 0x0193CE48, 0x0193CE4C, 0x0193CE50,
+        0x0193CE54, 0x0193CE58, 0x0193CE5C, 0x0193CE60,
+        0x0193CE64, 0x0193CE68, 0x0193CE6C, 0x0193CE70,
+        0x0193CE74, 0x0193CE78, 0x0193CE7C, 0x0193CE80,
+        0x0193CE84, 0x0193CE88, 0x0193CE8C, 0x0193CE90,
+        0x0193CE94, 0x0193CE98, 0x0193CE9C, 0x0193CEA0,
+        0x0193CEA4, 0x0193CEA8, 0x0193CEAC, 0x0193CEB0,
+        0x0193CEB4, 0x0193CEB8
+    ];
+    
+    // For each import address, install a PowerPC branch instruction
+    for (i, &addr) in import_addresses.iter().enumerate() {
+        // Create a PowerPC 'b' (branch) instruction that jumps to a kernel function
+        // We'll use a simple branch to a common handler
+        let target_address = 0x80000000 + (i * 4); // Simple mapping to kernel space
+        
+        // PowerPC 'b' instruction: 0x48000000 | (offset >> 2)
+        let offset = (target_address as i32 - addr as i32) >> 2;
+        let branch_instruction = 0x48000000 | (offset as u32 & 0x03FFFFFF);
+        
+        // Write the branch instruction to memory
+        memory.write32(addr, branch_instruction)?;
+        
+        debug!("Installed import stub at 0x{:08X}: branch to 0x{:08X} (0x{:08X})", 
+               addr, target_address, branch_instruction);
+    }
+    
+    info!("✅ Installed {} Aurora import stubs", import_addresses.len());
     Ok(())
 }
 

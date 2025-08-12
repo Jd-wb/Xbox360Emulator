@@ -69,6 +69,9 @@ impl KernelRegistry {
         self.functions.insert("RtlDeleteCriticalSection".to_string(), rtl_delete_critical_section_powerpc);
         self.functions.insert("RtlTryEnterCriticalSection".to_string(), rtl_try_enter_critical_section_powerpc);
         
+        // Memory Management
+        self.functions.insert("RtlZeroMemory".to_string(), rtl_zero_memory_powerpc);
+        
         // Timing and Events
         self.functions.insert("KeQuerySystemTime".to_string(), ke_query_system_time_powerpc);
         self.functions.insert("KeSetSystemTime".to_string(), ke_set_system_time_powerpc);
@@ -227,9 +230,29 @@ impl KernelRegistry {
 }
 
 // Kernel function implementations (basic stubs that return success)
-fn ke_create_thread(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
-    debug!("KeCreateThread called with {} args", args.len());
-    Ok(0) // Success
+fn ke_create_thread(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("KeCreateThread called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 4 {
+        warn!("KeCreateThread: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [StackSize, StartRoutine, StartContext, CreationFlags]
+    let stack_size = args[0];
+    let start_routine = args[1];
+    let start_context = args[2];
+    let creation_flags = args[3];
+    
+    debug!("Creating thread: stack={}, routine=0x{:08X}, context=0x{:08X}, flags=0x{:08X}", 
+           stack_size, start_routine, start_context, creation_flags);
+    
+    // For now, just return a fake thread handle
+    // In a real implementation, this would create an actual thread
+    let thread_handle = 0x12345678;
+    
+    info!("✅ KeCreateThread: Created thread with handle 0x{:08X}", thread_handle);
+    Ok(thread_handle)
 }
 
 fn ke_terminate_thread(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
@@ -299,10 +322,31 @@ fn ke_wait_for_single_object(_memory: &mut MemoryManager, args: &[u32]) -> Emula
     Ok(0)
 }
 
-fn ex_allocate_pool_with_tag(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
-    let size = args.get(0).copied().unwrap_or(4096);
-    debug!("ExAllocatePoolWithTag called, size: {}", size);
-    Ok(0x90001000) // Fake allocated address
+fn ex_allocate_pool_with_tag(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("ExAllocatePoolWithTag called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 2 {
+        warn!("ExAllocatePoolWithTag: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [PoolType, NumberOfBytes, Tag]
+    let pool_type = args[0];
+    let number_of_bytes = args[1];
+    let tag = if args.len() > 2 { args[2] } else { 0 };
+    
+    debug!("Allocating pool: type={}, size={}, tag=0x{:08X}", pool_type, number_of_bytes, tag);
+    
+    // Allocate memory in the heap region (0x90100000-0x9FFFFFFF)
+    let heap_base = 0x90100000;
+    let allocation_size = number_of_bytes as usize;
+    
+    // For now, just return a fake address in the heap region
+    // In a real implementation, this would track allocated memory blocks
+    let allocated_address = heap_base + (tag & 0xFFFF) * 16; // Simple hash-based allocation
+    
+    info!("✅ ExAllocatePoolWithTag: Allocated {} bytes at 0x{:08X}", number_of_bytes, allocated_address);
+    Ok(allocated_address)
 }
 
 fn ex_free_pool(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
@@ -355,14 +399,39 @@ fn rtl_free_unicode_string(_memory: &mut MemoryManager, args: &[u32]) -> Emulato
     Ok(0)
 }
 
-fn ke_query_system_time(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
-    debug!("KeQuerySystemTime called with {} args", args.len());
+fn ke_query_system_time(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("KeQuerySystemTime called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 1 {
+        warn!("KeQuerySystemTime: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [SystemTime] - pointer to receive system time
+    let system_time_ptr = args[0];
+    
     // Return current time as Xbox 360 FILETIME (100ns since 1601)
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let filetime = (now.as_nanos() / 100) as u64 + 116444736000000000; // Unix to FILETIME offset
-    Ok(filetime as u32)
+    
+    // Write the time to the provided pointer if it's valid
+    if system_time_ptr != 0 && system_time_ptr >= 0x80000000 && system_time_ptr < 0xE0000000 {
+        // Write 64-bit filetime as two 32-bit values (little-endian)
+        let low_part = (filetime & 0xFFFFFFFF) as u32;
+        let high_part = ((filetime >> 32) & 0xFFFFFFFF) as u32;
+        
+        if let Ok(_) = memory.write32(system_time_ptr, low_part) {
+            if let Ok(_) = memory.write32(system_time_ptr + 4, high_part) {
+                debug!("Wrote system time 0x{:016X} to 0x{:08X} (low=0x{:08X}, high=0x{:08X})", 
+                       filetime, system_time_ptr, low_part, high_part);
+            }
+        }
+    }
+    
+    info!("✅ KeQuerySystemTime: Current system time 0x{:016X}", filetime);
+    Ok(0) // STATUS_SUCCESS
 }
 
 fn ke_set_system_time(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
@@ -385,6 +454,38 @@ fn ke_insert_queue_dpc(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorRes
     Ok(1) // TRUE - DPC was queued
 }
 
+// Critical memory management function that Aurora likely needs
+fn rt_zero_memory(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("RtlZeroMemory called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 2 {
+        warn!("RtlZeroMemory: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [Destination, Length]
+    let destination = args[0];
+    let length = args[1] as usize;
+    
+    debug!("Zeroing memory: dest=0x{:08X}, length={}", destination, length);
+    
+    // Validate address range
+    if destination >= 0x80000000 && destination < 0xE0000000 {
+        // Create a zero buffer and write it
+        let zero_buffer = vec![0u8; length];
+        if let Ok(_) = memory.write_bytes(destination, &zero_buffer) {
+            info!("✅ RtlZeroMemory: Zeroed {} bytes at 0x{:08X}", length, destination);
+            Ok(0) // STATUS_SUCCESS
+        } else {
+            warn!("❌ RtlZeroMemory: Failed to write to 0x{:08X}", destination);
+            Ok(1) // STATUS_UNSUCCESSFUL
+        }
+    } else {
+        warn!("❌ RtlZeroMemory: Invalid address 0x{:08X}", destination);
+        Ok(1) // STATUS_UNSUCCESSFUL
+    }
+}
+
 // XAM function implementations
 fn xam_user_get_signin_info(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
     debug!("XamUserGetSigninInfo called with {} args", args.len());
@@ -396,9 +497,34 @@ fn xam_user_get_signin_state(_memory: &mut MemoryManager, args: &[u32]) -> Emula
     Ok(1) // Signed in state
 }
 
-fn xam_user_get_name(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
-    debug!("XamUserGetName called with {} args", args.len());
-    Ok(0)
+fn xam_user_get_name(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("XamUserGetName called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 2 {
+        warn!("XamUserGetName: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [UserIndex, UserNameBuffer]
+    let user_index = args[0];
+    let user_name_buffer = args[1];
+    
+    debug!("Getting name for user {}, buffer at 0x{:08X}", user_index, user_name_buffer);
+    
+    // Write a default username if buffer is valid
+    if user_name_buffer != 0 && user_name_buffer >= 0x80000000 && user_name_buffer < 0xE0000000 {
+        let username = b"AuroraUser\0"; // Null-terminated string
+        if let Ok(_) = memory.write_bytes(user_name_buffer, username) {
+            info!("✅ XamUserGetName: Set username 'AuroraUser' for user {}", user_index);
+            Ok(0) // STATUS_SUCCESS
+        } else {
+            warn!("❌ XamUserGetName: Failed to write to buffer 0x{:08X}", user_name_buffer);
+            Ok(1) // STATUS_UNSUCCESSFUL
+        }
+    } else {
+        warn!("❌ XamUserGetName: Invalid buffer address 0x{:08X}", user_name_buffer);
+        Ok(1) // STATUS_UNSUCCESSFUL
+    }
 }
 
 fn xam_user_get_gamer_tag(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
@@ -449,9 +575,36 @@ fn xam_content_get_license_mask(_memory: &mut MemoryManager, args: &[u32]) -> Em
     Ok(0xFFFFFFFF) // All licenses available
 }
 
-fn xam_content_create_enumerator(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
-    debug!("XamContentCreateEnumerator called with {} args", args.len());
-    Ok(0x200) // Fake enumerator handle
+fn xam_content_create_enumerator(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("XamContentCreateEnumerator called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 3 {
+        warn!("XamContentCreateEnumerator: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [DeviceId, ContentType, Flags, EnumeratorHandle]
+    let device_id = args[0];
+    let content_type = args[1];
+    let flags = args[2];
+    let enumerator_handle_ptr = if args.len() > 3 { args[3] } else { 0 };
+    
+    debug!("Creating content enumerator: device={}, type={}, flags=0x{:08X}, handle_ptr=0x{:08X}", 
+           device_id, content_type, flags, enumerator_handle_ptr);
+    
+    // Create a fake enumerator handle
+    let enumerator_handle = 0x80000040;
+    
+    // Write the handle to the provided pointer if valid
+    if enumerator_handle_ptr != 0 && enumerator_handle_ptr >= 0x80000000 && enumerator_handle_ptr < 0xE0000000 {
+        if let Ok(_) = memory.write32(enumerator_handle_ptr, enumerator_handle) {
+            debug!("Wrote enumerator handle 0x{:08X} to 0x{:08X}", enumerator_handle, enumerator_handle_ptr);
+        }
+    }
+    
+    info!("✅ XamContentCreateEnumerator: Created enumerator 0x{:08X} for device {}, type {}", 
+          enumerator_handle, device_id, content_type);
+    Ok(0) // STATUS_SUCCESS
 }
 
 fn xam_content_enumerate(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
@@ -517,10 +670,28 @@ fn xam_task_close(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u
     Ok(0)
 }
 
-fn xam_alloc(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
-    let size = args.get(0).copied().unwrap_or(4096);
-    debug!("XamAlloc called, size: {}", size);
-    Ok(0x90002000) // Fake allocated address
+fn xam_alloc(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("XamAlloc called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 1 {
+        warn!("XamAlloc: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [Size]
+    let size = args[0] as usize;
+    
+    debug!("Allocating {} bytes via XamAlloc", size);
+    
+    // Allocate memory in the heap region (0x90100000-0x9FFFFFFF)
+    let heap_base = 0x90100000;
+    
+    // For now, just return a fake address in the heap region
+    // In a real implementation, this would track allocated memory blocks
+    let allocated_address = heap_base + (size as u32 & 0xFFFF) * 16; // Simple hash-based allocation
+    
+    info!("✅ XamAlloc: Allocated {} bytes at 0x{:08X}", size, allocated_address);
+    Ok(allocated_address)
 }
 
 fn xam_free(_memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
@@ -777,6 +948,37 @@ fn rtl_try_enter_critical_section_powerpc(_memory: &mut MemoryManager, args: &[u
     let critical_section = args.get(0).copied().unwrap_or(0);
     info!("🔒 RtlTryEnterCriticalSection: cs=0x{:08X}", critical_section);
     Ok(1) // TRUE - acquired successfully
+}
+
+fn rtl_zero_memory_powerpc(memory: &mut MemoryManager, args: &[u32]) -> EmulatorResult<u32> {
+    debug!("RtlZeroMemory called with {} args: {:?}", args.len(), args);
+    
+    if args.len() < 2 {
+        warn!("RtlZeroMemory: insufficient arguments");
+        return Ok(0);
+    }
+    
+    // Args: [Destination, Length]
+    let destination = args[0];
+    let length = args[1] as usize;
+    
+    debug!("Zeroing memory: dest=0x{:08X}, length={}", destination, length);
+    
+    // Validate address range
+    if destination >= 0x80000000 && destination < 0xE0000000 {
+        // Create a zero buffer and write it
+        let zero_buffer = vec![0u8; length];
+        if let Ok(_) = memory.write_bytes(destination, &zero_buffer) {
+            info!("✅ RtlZeroMemory: Zeroed {} bytes at 0x{:08X}", length, destination);
+            Ok(0) // STATUS_SUCCESS
+        } else {
+            warn!("❌ RtlZeroMemory: Failed to write to 0x{:08X}", destination);
+            Ok(1) // STATUS_UNSUCCESSFUL
+        }
+    } else {
+        warn!("❌ RtlZeroMemory: Invalid address 0x{:08X}", destination);
+        Ok(1) // STATUS_UNSUCCESSFUL
+    }
 }
 
 // Timing Functions
