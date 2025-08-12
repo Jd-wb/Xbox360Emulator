@@ -1,0 +1,5 @@
+C:\Users\joruz\Xenos GPU\xenos_gpu.cpp;C:\Users\joruz\Xenos GPU\build\XenosGPULib.dir\Release\xenos_gpu.obj
+C:\Users\joruz\Xenos GPU\unified_shader_core.cpp;C:\Users\joruz\Xenos GPU\build\XenosGPULib.dir\Release\unified_shader_core.obj
+C:\Users\joruz\Xenos GPU\edram_module.cpp;C:\Users\joruz\Xenos GPU\build\XenosGPULib.dir\Release\edram_module.obj
+C:\Users\joruz\Xenos GPU\texture_memory_unit.cpp;C:\Users\joruz\Xenos GPU\build\XenosGPULib.dir\Release\texture_memory_unit.obj
+C:\Users\joruz\Xenos GPU\render_output_pipeline.cpp;C:\Users\joruz\Xenos GPU\build\XenosGPULib.dir\Release\render_output_pipeline.obj

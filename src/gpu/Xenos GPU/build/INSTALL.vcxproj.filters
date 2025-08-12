@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\joruz\Xenos GPU\build\CMakeFiles\1a9007d20875d0fe84e99d9c1a574c13\INSTALL_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{E564224C-7BD6-3DCF-A685-71E4F6463DA1}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

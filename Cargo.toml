@@ -1,0 +1,48 @@
+[package]
+name = "aurora_emulator"
+version = "0.1.0"
+edition = "2021"
+description = "Xbox 360 Aurora Dashboard Emulator"
+authors = ["Aurora Emulator Team"]
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "aurora_emulator"
+path = "src/main.rs"
+
+[build-dependencies]
+cc = "1.0"
+cmake = "0.1"
+
+[dependencies]
+anyhow = "1.0"
+thiserror = "1.0"
+log = "0.4"
+env_logger = "0.11"
+clap = { version = "4.0", features = ["derive"] }
+byteorder = "1.5"
+memmap2 = "0.9"
+crc = "3.0"
+aes = "0.8"
+cbc = "0.1"
+sha1 = "0.10"
+lzxd = "0.1"
+libc = "0.2"  # For C++ FFI
+minifb = "0.25"
+image = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
+# sdl2 = { version = "0.35", features = ["bundled"] } # Graphics and UI (TODO: fix CMake compatibility issue)
+# powerpc = { git = "https://github.com/xbox360-emulator/powerpc-rs", optional = true } # PowerPC CPU emulation (TODO: implement or find working crate)
+
+[features]
+default = ["xenon-cpu"]
+xenon-cpu = []  # Use high-performance Xenon CPU implementation
+xenos-gpu = []  # Use professional Xenos GPU implementation
+
+[dev-dependencies]
+criterion = "0.5"        # Benchmarking
+tempfile = "3.0"         # Temporary files for tests
+
+[profile.release]
+opt-level = 3            # Maximum optimization for performance
+lto = true              # Link-time optimization
+codegen-units = 1       # Single codegen unit for better optimization 

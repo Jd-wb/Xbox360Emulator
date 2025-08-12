@@ -1,0 +1,10 @@
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/XenosGPULib.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/XenosDemo.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/XenosTest.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/XenosDebugTest.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/XenosMemoryTest.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/run_demo.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/run_tests.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/INSTALL.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/joruz/Xenos GPU/build/CMakeFiles/ZERO_CHECK.dir

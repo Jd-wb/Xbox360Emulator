@@ -1,0 +1,17 @@
+# Aurora Emulator GUI Dependencies
+# Core GUI framework
+tkinter  # Usually comes with Python
+
+# ISO and file handling (built-in Python modules)
+# zipfile, tempfile, shutil, os, pathlib
+
+# Optional: Enhanced drag and drop support
+# tkinterdnd2>=0.3.0  # Uncomment if you want better drag and drop
+
+# Additional useful packages (optional)
+pillow>=9.0.0  # For image handling
+requests>=2.25.0  # For network operations
+
+# For better ISO support (optional)
+# pycdlib>=3.1.0  # For proper ISO file handling
+# pymount>=0.1.0  # For ISO mounting (Linux) 

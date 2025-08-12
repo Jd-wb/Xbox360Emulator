@@ -1,0 +1,5 @@
+{
+  "resolution": "1280x720",
+  "cpu_mode": "interpreter",
+  "debug": true
+}

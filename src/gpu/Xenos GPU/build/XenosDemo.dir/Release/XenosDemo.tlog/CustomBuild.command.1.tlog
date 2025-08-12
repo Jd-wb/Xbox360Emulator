@@ -1,0 +1,10 @@
+^C:\USERS\JORUZ\XENOS GPU\CMAKELISTS.TXT
+setlocal
+F:\Cmake\bin\cmake.exe "-SC:/Users/joruz/Xenos GPU" "-BC:/Users/joruz/Xenos GPU/build" --check-stamp-file "C:/Users/joruz/Xenos GPU/build/CMakeFiles/generate.stamp"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

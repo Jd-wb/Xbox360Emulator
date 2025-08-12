@@ -1,0 +1,10 @@
+^C:\USERS\JORUZ\XENOS GPU\BUILD\CMAKEFILES\1A9007D20875D0FE84E99D9C1A574C13\GENERATE.STAMP.RULE
+setlocal
+F:\Cmake\bin\cmake.exe "-SC:/Users/joruz/Xenos GPU" "-BC:/Users/joruz/Xenos GPU/build" --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file "C:/Users/joruz/Xenos GPU/build/XenosGPU.sln"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
